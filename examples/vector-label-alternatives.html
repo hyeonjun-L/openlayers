@@ -1,0 +1,16 @@
+---
+layout: example.html
+title: Alternative Label Positions
+shortdesc: Decluttered labels that move to an alternative position instead of being hidden.
+docs: >
+  With `declutter: true`, a label that collides with another label or symbol is hidden. The
+  `declutterAlternatives` option of the text style lists alternative positions for the label.
+  They are tried in order, and the first one without a collision is used. Uncheck the checkbox
+  to compare with labels that only have a single position.
+tags: "vector, decluttering, declutter, labels"
+---
+<div id="map" class="map"></div>
+<label>
+  <input id="alternatives" type="checkbox" checked>
+  Use alternative label positions
+</label>
