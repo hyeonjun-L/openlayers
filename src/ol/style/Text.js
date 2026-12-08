@@ -68,6 +68,19 @@ const DEFAULT_FILL_COLOR = '#333';
  * this text is hidden by decluttering. If omitted, image and text are only hidden together
  * when both use the `declutter` mode. Only applies to Canvas rendering of Point and
  * MultiPoint geometries.
+ * @property {Array<DeclutterAlternative>} [declutterAlternatives] Alternative positions for
+ * the text. When the text collides with other decluttered items at its own position, the
+ * alternatives are tried in order and the first one without a collision is used. Properties
+ * that an alternative does not set use their defaults, not the values of the text style. Only
+ * applies to Canvas rendering with `placement: 'point'` and the `declutter` mode.
+ */
+
+/**
+ * @typedef {Object} DeclutterAlternative
+ * @property {CanvasTextAlign} [textAlign='center'] Text alignment.
+ * @property {CanvasTextBaseline} [textBaseline='middle'] Text base line.
+ * @property {number} [offsetX=0] Horizontal text offset in pixels.
+ * @property {number} [offsetY=0] Vertical text offset in pixels.
  */
 
 /**
@@ -228,6 +241,12 @@ class Text {
      * @type {boolean|undefined}
      */
     this.optional_ = options.optional;
+
+    /**
+     * @private
+     * @type {Array<DeclutterAlternative>|undefined}
+     */
+    this.declutterAlternatives_ = options.declutterAlternatives;
   }
 
   /**
@@ -263,6 +282,9 @@ class Text {
       padding: this.getPadding() || undefined,
       declutterMode: this.getDeclutterMode(),
       optional: this.getOptional(),
+      declutterAlternatives: this.getDeclutterAlternatives()?.map(
+        (alternative) => ({...alternative}),
+      ),
     });
   }
 
@@ -482,6 +504,24 @@ class Text {
    */
   setOptional(optional) {
     this.optional_ = optional;
+  }
+
+  /**
+   * Get the alternative positions for decluttering.
+   * @return {Array<DeclutterAlternative>|undefined} Alternative positions.
+   * @api
+   */
+  getDeclutterAlternatives() {
+    return this.declutterAlternatives_;
+  }
+
+  /**
+   * Set the alternative positions for decluttering.
+   * @param {Array<DeclutterAlternative>|undefined} declutterAlternatives Alternative positions.
+   * @api
+   */
+  setDeclutterAlternatives(declutterAlternatives) {
+    this.declutterAlternatives_ = declutterAlternatives;
   }
 
   /**
