@@ -96,6 +96,16 @@ import {clear} from '../obj.js';
  */
 
 /**
+ * @typedef {Object} DeclutterAlternatives
+ * @property {Array<import("../style/Text.js").DeclutterAlternative>} positions Alternative positions.
+ * @property {Object<number, Array<number>>} used Positions used in the last decluttered
+ * rendering, by coordinate index. A position is the index of an alternative, or -1 for the
+ * position of the text style itself. Shared with hit detection.
+ * @property {import("rbush").default<import("./canvas/Executor.js").DeclutterEntry>} [tree] Declutter
+ * tree of the last decluttered rendering.
+ */
+
+/**
  * @const
  * @type {string}
  */

@@ -696,5 +696,79 @@ describe('ol/renderer/canvas/VectorLayer', function () {
       disposeMap(map);
       assert.isAbove(pixel[3], 0);
     });
+
+    it('uses an alternative position for a text that collides', () => {
+      const first = new Feature(new Point([0, 0]));
+      const second = new Feature(new Point([0, 0]));
+      const map = new Map({
+        pixelRatio: 1,
+        layers: [
+          new VectorLayer({
+            source: new VectorSource({features: [first, second]}),
+            style: new Style({
+              text: new Text({
+                text: 'XXXXX',
+                font: 'bold 12px sans-serif',
+                textBaseline: 'bottom',
+                offsetY: -10,
+                declutterAlternatives: [{textBaseline: 'top', offsetY: 10}],
+              }),
+            }),
+            declutter: true,
+          }),
+        ],
+        target: createMapDiv(200, 200),
+        view: new View({center: [0, 0], resolution: 1}),
+      });
+      map.renderSync();
+      const above = map.getFeaturesAtPixel([100, 84], {hitTolerance: 4});
+      const below = map.getFeaturesAtPixel([100, 116], {hitTolerance: 4});
+      disposeMap(map);
+      assert.deepEqual(above, [first]);
+      assert.deepEqual(below, [second]);
+    });
+
+    it('detects a text with different positions in different worlds', () => {
+      const text = new Text({
+        text: 'XXXXX',
+        font: 'bold 12px sans-serif',
+        textBaseline: 'bottom',
+        offsetY: -10,
+      });
+      const textWithAlternative = text.clone();
+      textWithAlternative.setDeclutterAlternatives([
+        {textBaseline: 'top', offsetY: 10},
+      ]);
+      const feature = new Feature(new Point([0, 0]));
+      const map = new Map({
+        pixelRatio: 1,
+        layers: [
+          new VectorLayer({
+            source: new VectorSource({features: [feature]}),
+            style: new Style({text: textWithAlternative}),
+            declutter: true,
+          }),
+          // Only collides in the world that is not wrapped
+          new VectorLayer({
+            source: new VectorSource({
+              features: [new Feature(new Point([0, 0]))],
+              wrapX: false,
+            }),
+            style: new Style({text}),
+            declutter: true,
+          }),
+        ],
+        target: createMapDiv(700, 200),
+        view: new View({center: [0, 0], zoom: 0, multiWorld: true}),
+      });
+      map.renderSync();
+      const below = map.getFeaturesAtPixel([350, 116], {hitTolerance: 4});
+      const aboveInNextWorld = map.getFeaturesAtPixel([606, 84], {
+        hitTolerance: 4,
+      });
+      disposeMap(map);
+      assert.deepEqual(below, [feature]);
+      assert.include(aboveInNextWorld, feature);
+    });
   });
 });

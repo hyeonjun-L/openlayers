@@ -712,14 +712,41 @@ class Executor {
     const textState = this.textStates[textKey];
 
     const label = this.createLabel(text, textKey, fillKey, strokeKey);
+    const anchor = this.getLabelAnchor_(
+      label,
+      text,
+      textKey,
+      strokeKey,
+      textState.textAlign,
+      textState.textBaseline,
+    );
 
+    return {
+      label: label,
+      anchorX: anchor[0],
+      anchorY: anchor[1],
+    };
+  }
+
+  /**
+   * @private
+   * @param {import("../canvas.js").Label} label The text image.
+   * @param {string|Array<string>} text The text.
+   * @param {string} textKey The key of the text state.
+   * @param {string} strokeKey The key for the stroke state.
+   * @param {CanvasTextAlign} [textAlign] Text alignment.
+   * @param {CanvasTextBaseline} [textBaseline] Text base line.
+   * @return {Array<number>} Anchor of the text image in css pixels.
+   */
+  getLabelAnchor_(label, text, textKey, strokeKey, textAlign, textBaseline) {
+    const textState = this.textStates[textKey];
     const strokeState = this.strokeStates[strokeKey];
     const pixelRatio = this.pixelRatio;
     const align = horizontalTextAlign(
       Array.isArray(text) ? text[0] : text,
-      textState.textAlign || defaultTextAlign,
+      textAlign || defaultTextAlign,
     );
-    const baseline = TEXT_ALIGN[textState.textBaseline || defaultTextBaseline];
+    const baseline = TEXT_ALIGN[textBaseline || defaultTextBaseline];
     const strokeWidth =
       strokeState && strokeState.lineWidth ? strokeState.lineWidth : 0;
 
@@ -727,16 +754,64 @@ class Executor {
     const width =
       label.width / pixelRatio -
       2 * /** @type {Array<number>} */ (textState.scale)[0];
-    const anchorX = align * width + 2 * (0.5 - align) * strokeWidth;
-    const anchorY =
+    return [
+      align * width + 2 * (0.5 - align) * strokeWidth,
       (baseline * label.height) / pixelRatio +
-      2 * (0.5 - baseline) * strokeWidth;
+        2 * (0.5 - baseline) * strokeWidth,
+    ];
+  }
 
-    return {
-      label: label,
-      anchorX: anchorX,
-      anchorY: anchorY,
-    };
+  /**
+   * @private
+   * @param {Array<*>} instruction Text instruction with a created label.
+   * @param {number} index Index of the alternative position.
+   * @param {number} centerX Center X.
+   * @param {number} centerY Center Y.
+   * @param {number} rotation Rotation.
+   * @param {boolean} snapToPixel Snap to pixel.
+   * @param {import("../../Feature.js").FeatureLike} feature Feature.
+   * @return {ImageOrLabelDimensions} Dimensions of the text at the alternative position.
+   */
+  calculateAlternativeDimensions_(
+    instruction,
+    index,
+    centerX,
+    centerY,
+    rotation,
+    snapToPixel,
+    feature,
+  ) {
+    const label = /** @type {import("../canvas.js").Label} */ (instruction[3]);
+    const alternative =
+      /** @type {import("../canvas.js").DeclutterAlternatives} */ (
+        instruction[26]
+      ).positions[index];
+    const anchor = this.getLabelAnchor_(
+      label,
+      instruction[19],
+      instruction[20],
+      instruction[21],
+      alternative.textAlign,
+      alternative.textBaseline,
+    );
+    return this.calculateImageOrLabelDimensions_(
+      label.width,
+      label.height,
+      centerX,
+      centerY,
+      instruction[13],
+      instruction[6],
+      (anchor[0] - (alternative.offsetX ?? 0)) * this.pixelRatio,
+      (anchor[1] - (alternative.offsetY ?? 0)) * this.pixelRatio,
+      instruction[8],
+      instruction[9],
+      rotation,
+      instruction[12],
+      snapToPixel,
+      instruction[16],
+      !!instruction[17] || !!instruction[18],
+      feature,
+    );
   }
 
   /**
@@ -975,11 +1050,24 @@ class Executor {
             instruction[13] = width;
           }
 
-          let geometryWidths;
+          let geometryWidths, alternatives;
           if (instruction.length > 25) {
             geometryWidths = /** @type {Array<number>|undefined} */ (
               instruction[25]
             );
+            alternatives =
+              /** @type {import("../canvas.js").DeclutterAlternatives|undefined} */ (
+                instruction[26]
+              );
+          }
+          if (
+            alternatives &&
+            declutterTree &&
+            alternatives.tree !== declutterTree
+          ) {
+            // New rendering, forget the positions of the previous one
+            alternatives.tree = declutterTree;
+            alternatives.used = {};
           }
 
           let padding, backgroundFillInstruction, backgroundStrokeInstruction;
@@ -1012,7 +1100,7 @@ class Executor {
             ) {
               continue;
             }
-            const dimensions = this.calculateImageOrLabelDimensions_(
+            let dimensions = this.calculateImageOrLabelDimensions_(
               image.width,
               image.height,
               pixelCoordinates[d],
@@ -1074,11 +1162,43 @@ class Executor {
               ) {
                 renderImage = true;
               }
+              // -1 is the position of the text style itself
+              let position = -1;
               if (
                 declutterMode !== 'declutter' ||
                 !declutterTree.collides(dimensions.declutterBox)
               ) {
                 renderText = true;
+              } else if (
+                alternatives &&
+                // A text that is hidden together with its image needs no other position
+                (!imageArgs ||
+                  renderImage ||
+                  declutterImageWithText?.imageOptional)
+              ) {
+                const count = alternatives.positions.length;
+                for (position = 0; position < count; ++position) {
+                  const alternativeDimensions =
+                    this.calculateAlternativeDimensions_(
+                      instruction,
+                      position,
+                      pixelCoordinates[d],
+                      pixelCoordinates[d + 1],
+                      rotation,
+                      snapToPixel,
+                      /** @type {import("../../Feature.js").FeatureLike} */ (
+                        feature
+                      ),
+                    );
+                  if (
+                    !declutterTree.collides(alternativeDimensions.declutterBox)
+                  ) {
+                    dimensions = alternativeDimensions;
+                    args[3] = dimensions;
+                    renderText = true;
+                    break;
+                  }
+                }
               }
               if (imageArgs && declutterImageWithText) {
                 // Without an optional setting, image and text are only hidden
@@ -1106,10 +1226,40 @@ class Executor {
                 );
               }
               if (renderText) {
+                if (alternatives) {
+                  const used =
+                    alternatives.used[dd - d] ||
+                    (alternatives.used[dd - d] = []);
+                  if (!used.includes(position)) {
+                    used.push(position);
+                  }
+                }
                 if (declutterMode !== 'none') {
                   declutterTree.insert(dimensions.declutterBox);
                 }
                 this.replayImageOrLabelArgs_(args);
+              }
+            } else if (alternatives && alternatives.used[dd - d]) {
+              // Use the positions of the last decluttered rendering
+              const used = alternatives.used[dd - d];
+              if (used.includes(-1)) {
+                this.replayImageOrLabelArgs_(args);
+              }
+              for (let u = 0, uu = used.length; u < uu; ++u) {
+                if (used[u] >= 0) {
+                  args[3] = this.calculateAlternativeDimensions_(
+                    instruction,
+                    used[u],
+                    pixelCoordinates[d],
+                    pixelCoordinates[d + 1],
+                    rotation,
+                    snapToPixel,
+                    /** @type {import("../../Feature.js").FeatureLike} */ (
+                      feature
+                    ),
+                  );
+                  this.replayImageOrLabelArgs_(args);
+                }
               }
             } else {
               this.replayImageOrLabelArgs_(args);

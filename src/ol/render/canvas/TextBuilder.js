@@ -156,6 +156,12 @@ class CanvasTextBuilder extends CanvasBuilder {
      * @type {import("../canvas.js").DeclutterImageWithText|undefined}
      */
     this.declutterImageWithText_ = undefined;
+
+    /**
+     * @private
+     * @type {Array<import("../../style/Text.js").DeclutterAlternative>|undefined}
+     */
+    this.declutterAlternatives_ = undefined;
   }
 
   /**
@@ -404,6 +410,11 @@ class CanvasTextBuilder extends CanvasBuilder {
         padding = [p0, p1, p2, p3];
       }
 
+      /** @type {import("../canvas.js").DeclutterAlternatives|undefined} */
+      const declutterAlternatives = this.declutterAlternatives_?.length
+        ? {positions: this.declutterAlternatives_, used: {}}
+        : undefined;
+
       // The image is unknown at this stage so we pass null; it will be computed at render time.
       // For clarity, we pass NaN for offsetX, offsetY, width and height, which will be computed at
       // render time.
@@ -439,6 +450,7 @@ class CanvasTextBuilder extends CanvasBuilder {
         this.textOffsetX_,
         this.textOffsetY_,
         geometryWidths,
+        declutterAlternatives,
       ]);
       const scale = 1 / pixelRatio;
       // Set default fill for hit detection background
@@ -475,6 +487,7 @@ class CanvasTextBuilder extends CanvasBuilder {
         this.textOffsetX_,
         this.textOffsetY_,
         geometryWidths,
+        declutterAlternatives,
       ]);
 
       this.endGeometry(feature);
@@ -702,6 +715,9 @@ class CanvasTextBuilder extends CanvasBuilder {
           : '';
     }
     this.declutterMode_ = textStyle ? textStyle.getDeclutterMode() : undefined;
+    this.declutterAlternatives_ = textStyle
+      ? textStyle.getDeclutterAlternatives()
+      : undefined;
     this.declutterImageWithText_ =
       /** @type {import("../canvas.js").DeclutterImageWithText|undefined} */ (
         sharedData
